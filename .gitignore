@@ -3,3 +3,8 @@ node_modules/
 .env.*
 !.env.example
 eval/results/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/

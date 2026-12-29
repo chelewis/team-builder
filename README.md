@@ -9,11 +9,25 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 ## Status
 
 - [x] 1. Analysis quality: results approved by the owner
-- [ ] 2. Entities and teams
+- [ ] 2. Entities and teams: built and tested, **waiting for the owner’s feedback**
 - [ ] 3. Analysis in the site
 - [ ] 4. Resume import
 - [ ] 5. Sharing
 - [ ] 6. Launch
+
+## Run the site
+
+You need Node 22 and Docker (or any Postgres 16).
+
+```bash
+npm install
+cp .env.example .env
+docker compose up -d
+npm run db:migrate
+npm run dev
+```
+
+Then open http://localhost:3000. Analysis isn't on the page yet: that is milestone 3.
 
 ## Run the analysis report
 
@@ -29,7 +43,18 @@ npm run eval
 
 This runs 20 teams and writes `eval/results/report.md`. Read it and mark whether each result feels specific and true.
 
+## Tests
+
 ```bash
 npm test
 npm run typecheck
+```
+
+The database tests run when `TEST_DATABASE_URL` names a database that may be wiped. For the browser tests:
+
+```bash
+npm run build
+npm run db:migrate
+npx playwright install chromium
+npm run e2e
 ```
