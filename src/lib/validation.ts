@@ -42,5 +42,8 @@ export const resumeSchema = z.object({
     .max(LIMITS.resumeChars, 'That resume is too long.')
     .refine((s) => s.replace(/\s/g, '').length >= LIMITS.resumeMinChars, 'There isn’t enough text to read.'),
 });
+const visibleNames = z.array(z.string().max(LIMITS.name)).max(LIMITS.membersPerTeam);
+export const previewSchema = z.object({ visible: visibleNames.optional() });
+export const shareSchema = z.object({ analysisId: z.uuid(), visible: visibleNames });
 export const memberSchema = z.object({ entityId: z.uuid() });
 export const importSchema = z.object({ json: z.string().max(LIMITS.importChars, 'That’s too much to import at once.') });

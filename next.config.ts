@@ -2,6 +2,8 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The preview image reads its fonts from disk.
+  outputFileTracingIncludes: { '/s/[slug]/image': ['./assets/*'] },
   async headers() {
     return [
       {

@@ -3,6 +3,7 @@ import {
   boolean, check, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Analysis } from '../lib/analysis/schema';
+import type { PublicPayload } from '../lib/share/redact';
 import type { AnalysisInput } from '../lib/types';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -127,4 +128,17 @@ export const aiCalls = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('ai_calls_created').on(t.createdAt)],
+);
+
+export const shares = pgTable(
+  'shares',
+  {
+    slug: text('slug').primaryKey(),
+    analysisId: uuid('analysis_id').notNull().references(() => analyses.id, { onDelete: 'cascade' }),
+    /** Everything the public page may show. The page reads nothing else. */
+    publicPayload: jsonb('public_payload').$type<PublicPayload>().notNull(),
+    createdAt: createdAt(),
+    revokedAt: time('revoked_at'),
+  },
+  (t) => [index('shares_analysis').on(t.analysisId)],
 );

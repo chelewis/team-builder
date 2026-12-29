@@ -11,8 +11,8 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 - [x] 1. Analysis quality: results approved by the owner
 - [x] 2. Entities and teams
 - [x] 3. Analysis in the site
-- [ ] 4. Resume import: built and tested, **waiting for the owner to try real resumes**
-- [ ] 5. Sharing
+- [x] 4. Resume import (still to be tried with more real resumes)
+- [ ] 5. Sharing: built and tested, **waiting for the owner’s feedback**
 - [ ] 6. Launch
 
 ## Run the site
@@ -32,6 +32,15 @@ Then open http://localhost:3000. To analyze teams, put your OpenAI key after `OP
 ### Resume import
 
 PDF, Word (.docx), text and Markdown files up to 10 MB. The file is read in the browser and never uploaded. Its text, with email addresses, phone numbers and links removed, goes to the AI service once and isn't saved. Imports have their own daily limit (5 per guest) and count towards the spending cap.
+
+### Sharing
+
+**Share this analysis** makes a read-only page at `/s/…` with a preview image. The owner sees it first, and can turn the link off.
+
+- Private people start hidden: no name, no attributes, and no AI text that names them, cites them or repeats a distinctive word from their attributes. The AI could still describe someone another way, so read the preview.
+- The page is a copy made when the link is created. Later edits don't change it; turn the link off and make a new one.
+- Deleting the team takes its pages down.
+- Set `SITE_URL` in production, so link previews point to the right address. Apps that already fetched a preview may keep their own copy after a link is turned off.
 
 ### Limits and cost
 

@@ -12,6 +12,7 @@ import { reply } from '../e2e/stub-openai.mjs';
 import type { ModelClient } from '../src/lib/analysis/analyze';
 import { analyzeAndSave, teamsWithAnalyses } from '../src/server/analyses';
 import { importResume } from '../src/server/resume';
+import * as S from '../src/server/shares';
 import { analysesLeft, type Caller } from '../src/server/quota';
 import { createGuest, findSession, findUser } from '../src/server/sessions';
 import * as T from '../src/server/teams';
@@ -274,6 +275,40 @@ describe.skipIf(!url)('analysis', () => {
       select (select json_agg(c)::text from ai_calls c) || (select json_agg(e)::text from entities e)
           || (select json_agg(a)::text from attributes a) || coalesce((select json_agg(n)::text from analyses n), '') as everything`);
     expect(String(stored.rows[0]!.everything)).not.toContain('Quillfeather');
+  });
+
+  it('shares a redacted copy that only its owner can turn off', async () => {
+    const v = await visitor();
+    await E.importEntities(db, v.caller.userId, `{"Quilla Vance": {"Hobby": "Falconry"}}`);
+    const mine = await E.listEntities(db, v.caller.userId);
+    const quilla = mine.find((e) => e.name === 'Quilla Vance')!;
+    await T.addMember(db, v.caller.userId, v.teamId, quilla.id);
+    await ask(v, fake());
+    // Marked private only after the analysis was made: still hidden by default.
+    await E.updateEntity(db, v.caller.userId, quilla.id, { name: quilla.name, isPrivatePerson: true, attributes: quilla.attributes });
+
+    const userId = v.caller.userId;
+    const preview = await S.previewShare(db, userId, v.teamId);
+    expect(preview.members.find((m) => m.name === 'Quilla Vance')!.visible).toBe(false);
+    const { slug } = await S.createShare(db, userId, v.teamId, preview.analysisId, preview.members.filter((m) => m.visible).map((m) => m.name));
+    const page = await S.publicShare(db, slug);
+    expect(page).toEqual(preview.payload);
+    expect(JSON.stringify(page)).not.toMatch(/Quilla|Vance|Falconry/);
+
+    const other = await visitor();
+    await expect(S.previewShare(db, other.caller.userId, v.teamId)).rejects.toMatchObject({ status: 404 });
+    await expect(S.createShare(db, other.caller.userId, v.teamId, preview.analysisId, [])).rejects.toMatchObject({ status: 404 });
+    await expect(S.createShare(db, other.caller.userId, other.teamId, preview.analysisId, [])).rejects.toMatchObject({ status: 404 });
+    await expect(S.revokeShare(db, other.caller.userId, slug)).rejects.toMatchObject({ status: 404 });
+    expect(await S.publicShare(db, slug)).not.toBeNull();
+
+    // Deleting the team takes the page down; undo brings it back; turning it off is final.
+    await T.deleteTeam(db, userId, v.teamId);
+    expect(await S.publicShare(db, slug)).toBeNull();
+    await T.restoreTeam(db, userId, v.teamId);
+    expect(await S.publicShare(db, slug)).not.toBeNull();
+    await S.revokeShare(db, userId, slug);
+    expect(await S.publicShare(db, slug)).toBeNull();
   });
 
   it('asks for two members and bounds how much data is sent', async () => {

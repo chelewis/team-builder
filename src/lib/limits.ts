@@ -13,4 +13,5 @@ export const LIMITS = {
   analysisChars: 20_000,
   resumeChars: 40_000,
   resumeMinChars: 80,
+  sharesPerUser: 50,
 } as const;

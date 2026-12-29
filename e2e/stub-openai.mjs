@@ -9,7 +9,7 @@ export function reply(names) {
   return {
     best: { name: `Stub best for ${names.length}`, why, evidence: [{ entity: names[0], attribute: 'general knowledge' }, { entity: 'Nobody Real', attribute: 'Invented' }] },
     runnersUp: [domain('Second'), domain('Third')],
-    worst: domain('Worst'),
+    worst: { name: 'Worst', why: `${names.at(-1)} would rather not.` },
     strengths: [finding('Strength one'), finding('Strength two')],
     weaknesses: [finding('Weakness one'), finding('Weakness two')],
     improvements: ['First', 'Second'],

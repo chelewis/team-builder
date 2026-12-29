@@ -9,6 +9,7 @@ import { EntityEditor } from './EntityEditor';
 import { Face } from './Face';
 import { JsonDialog } from './JsonDialog';
 import { Results } from './Results';
+import { ShareDialog } from './ShareDialog';
 
 type Toast = { message: string; undo?: () => void };
 const TEAM_KEY = 'team-builder.team';
@@ -23,6 +24,7 @@ export function TeamBuilder() {
   const [editing, setEditing] = useState<{ entity: EntityDto | null; resume?: File } | null>(null);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [useKnowledge, setKnowledge] = useState(true);
+  const [sharing, setSharing] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ teamId: string; message: string } | null>(null);
   const started = useRef(false);
@@ -236,6 +238,11 @@ export function TeamBuilder() {
           error={failure?.teamId === team.id ? failure.message : ''}
           switched={switched}
         />
+        {analysis && !analysis.example && (
+          <p>
+            <button className="share-open" onClick={() => setSharing(team.id)}>Share this analysis</button>
+          </p>
+        )}
       </section>
 
       <section className="band" aria-labelledby="compare-title">
@@ -355,6 +362,7 @@ export function TeamBuilder() {
           }}
         />
       )}
+      {sharing && <ShareDialog teamId={sharing} onClose={() => setSharing(null)} />}
       {jsonOpen && (
         <JsonDialog
           initial={toExport(state.entities)}
