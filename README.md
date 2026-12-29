@@ -15,6 +15,10 @@ The full plan is in [docs/team-builder-plan.md](docs/team-builder-plan.md), and 
 
 ## Run the analysis report
 
+On GitHub: add your Claude API key as a repository secret named `ANTHROPIC_API_KEY` (Settings, Secrets and variables, Actions). Then open Actions, choose **Analysis quality report** and press **Run workflow**. The report appears on the run's summary page.
+
+Or on your own computer:
+
 ```bash
 npm install
 cp .env.example .env   # then add your API key
