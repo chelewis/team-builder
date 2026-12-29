@@ -5,9 +5,9 @@
  *   npm run eval -- mixed sparse      teams whose id contains one of these words
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { teams, type EvalTeam } from '../eval/teams';
-import { analyzeTeam, anthropicClient, type AnalysisRecord } from '../src/lib/analysis/analyze';
+import { analyzeTeam, openaiClient, type AnalysisRecord } from '../src/lib/analysis/analyze';
 import { PROMPT_VERSION } from '../src/lib/analysis/prompt';
 import type { Evidence } from '../src/lib/analysis/schema';
 
@@ -19,7 +19,7 @@ try {
 
 const filters = process.argv.slice(2);
 const chosen = teams.filter((t) => !filters.length || filters.some((f) => t.id.includes(f)));
-const client = anthropicClient(new Anthropic());
+const client = openaiClient(new OpenAI());
 
 type Outcome = { team: EvalTeam; record?: AnalysisRecord; error?: string; seconds: number };
 

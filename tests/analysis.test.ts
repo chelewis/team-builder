@@ -1,4 +1,4 @@
-import type Anthropic from '@anthropic-ai/sdk';
+import type OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 import { teams } from '../eval/teams';
 import { analyzeTeam, type ModelClient } from '../src/lib/analysis/analyze';
@@ -31,18 +31,20 @@ const reply: Analysis = {
   roles: [{ entity: 'sam', role: 'welds' }, { entity: 'Jazz', role: 'riffs' }],
 };
 
-function fakeClient(...replies: { text: string; stop?: string }[]) {
-  const bodies: Anthropic.Beta.MessageCreateParamsNonStreaming[] = [];
+function fakeClient(...replies: { text: string; incomplete?: string; refusal?: boolean }[]) {
+  const bodies: OpenAI.Responses.ResponseCreateParamsNonStreaming[] = [];
   const client: ModelClient = {
     async create(body) {
       bodies.push(body);
       const next = replies[bodies.length - 1]!;
+      const part = next.refusal ? { type: 'refusal', refusal: 'no' } : { type: 'output_text', text: next.text };
       return {
         model: 'test-model',
-        stop_reason: next.stop ?? 'end_turn',
-        content: [{ type: 'text', text: next.text }],
+        status: next.incomplete ? 'incomplete' : 'completed',
+        incomplete_details: next.incomplete ? { reason: next.incomplete } : null,
+        output: [{ type: 'message', content: [part] }],
         usage: { input_tokens: 10, output_tokens: 20 },
-      } as unknown as Anthropic.Beta.BetaMessage;
+      } as unknown as OpenAI.Responses.Response;
     },
   };
   return { client, bodies };
@@ -84,7 +86,7 @@ describe('analyzeTeam', () => {
   it.each([
     ['not JSON', { text: 'BANANA' }],
     ['the wrong shape', { text: '{"best":{}}' }],
-    ['cut off', { text: good.text, stop: 'max_tokens' }],
+    ['cut off', { text: good.text, incomplete: 'max_output_tokens' }],
     ['missing a role', { text: JSON.stringify({ ...reply, roles: [] }) }],
   ])('gives a plain error when the reply is twice %s', async (_, bad) => {
     const { client, bodies } = fakeClient(bad, bad);
@@ -93,9 +95,15 @@ describe('analyzeTeam', () => {
   });
 
   it('does not retry a refusal', async () => {
-    const { client, bodies } = fakeClient({ text: '', stop: 'refusal' });
+    const { client, bodies } = fakeClient({ text: '', refusal: true });
     await expect(analyzeTeam(input, { client })).rejects.toMatchObject({ code: 'refused' });
     expect(bodies).toHaveLength(1);
+  });
+
+  it('asks the provider not to store the request', async () => {
+    const { client, bodies } = fakeClient(good);
+    await analyzeTeam(input, { client });
+    expect(bodies[0]!.store).toBe(false);
   });
 
   it('rejects teams outside 2 to 6 members before calling the model', async () => {

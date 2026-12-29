@@ -1,5 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import OpenAI from 'openai';
+import { zodTextFormat } from 'openai/helpers/zod';
 import type { AnalysisInput } from '../types';
 import { filterEvidence, matchRoles } from './evidence';
 import { inputHash } from './hash';
@@ -31,14 +31,14 @@ export class AnalysisError extends Error {
 
 /** The one SDK call used, so tests can stand in for it. */
 export type ModelClient = {
-  create(body: Anthropic.Beta.MessageCreateParamsNonStreaming): Promise<Anthropic.Beta.BetaMessage>;
+  create(body: OpenAI.Responses.ResponseCreateParamsNonStreaming): Promise<OpenAI.Responses.Response>;
 };
 
-export function anthropicClient(client = new Anthropic()): ModelClient {
-  return { create: (body) => client.beta.messages.create(body) };
+export function openaiClient(client = new OpenAI()): ModelClient {
+  return { create: (body) => client.responses.create(body) };
 }
 
-type Options = { client: ModelClient; model?: string; effort?: 'low' | 'medium' | 'high' };
+type Options = { client: ModelClient; model?: string; effort?: OpenAI.ReasoningEffort };
 
 export async function analyzeTeam(input: AnalysisInput, options: Options): Promise<AnalysisRecord> {
   const count = input.members.length;
@@ -46,10 +46,10 @@ export async function analyzeTeam(input: AnalysisInput, options: Options): Promi
   if (new Set(input.members.map((m) => m.name.trim().toLowerCase())).size !== count)
     throw new AnalysisError('bad_input', 'Two members have the same name.');
 
-  const model = options.model ?? process.env.CLAUDE_MODEL ?? 'claude-opus-5-6';
-  const effort = options.effort ?? (process.env.CLAUDE_EFFORT as Options['effort']) ?? 'medium';
+  const model = options.model ?? process.env.OPENAI_MODEL ?? 'gpt-6.2-sol';
+  const effort = options.effort ?? (process.env.OPENAI_EFFORT as Options['effort']) ?? 'medium';
   const { system, user } = buildPrompt(input);
-  const format = betaZodOutputFormat(AnalysisSchema);
+  const format = zodTextFormat(AnalysisSchema, 'analysis');
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let problem = '';
 
@@ -57,25 +57,27 @@ export async function analyzeTeam(input: AnalysisInput, options: Options): Promi
   for (let attempt = 1; attempt <= 2; attempt++) {
     const response = await options.client.create({
       model,
-      max_tokens: 16000,
-      system,
-      messages: [{ role: 'user', content: user }],
-      output_config: { effort, format },
-      // A declined request is re-run on another model inside the same call.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      instructions: system,
+      input: user,
+      reasoning: { effort },
+      text: { format },
+      max_output_tokens: 16000,
+      // Don't keep a copy of the request with the provider.
+      store: false,
     });
-    usage.inputTokens += response.usage.input_tokens;
-    usage.outputTokens += response.usage.output_tokens;
+    usage.inputTokens += response.usage?.input_tokens ?? 0;
+    usage.outputTokens += response.usage?.output_tokens ?? 0;
 
-    if (response.stop_reason === 'refusal')
+    const content = response.output.flatMap((o) => (o.type === 'message' ? o.content : []));
+    const filtered = response.incomplete_details?.reason === 'content_filter';
+    if (filtered || content.some((c) => c.type === 'refusal'))
       throw new AnalysisError('refused', 'This team couldn’t be analyzed. Try changing it.');
-    if (response.stop_reason !== 'end_turn') {
-      problem = `stopped early: ${response.stop_reason}`;
+    if (response.status !== 'completed') {
+      problem = `stopped early: ${response.incomplete_details?.reason ?? response.status}`;
       continue;
     }
 
-    const reply = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+    const reply = content.flatMap((c) => (c.type === 'output_text' ? [c.text] : [])).join('');
     let json: unknown;
     try {
       json = JSON.parse(reply);
@@ -99,7 +101,7 @@ export async function analyzeTeam(input: AnalysisInput, options: Options): Promi
       result: analysis,
       inputSnapshot: structuredClone(input),
       inputHash: inputHash(input),
-      // The model that actually answered, which differs after a fallback.
+      // The model that actually answered, which can be a dated version of the one asked for.
       model: response.model,
       promptVersion: PROMPT_VERSION,
       removedCitations: removed,
