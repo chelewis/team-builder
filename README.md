@@ -10,8 +10,8 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 
 - [x] 1. Analysis quality: results approved by the owner
 - [x] 2. Entities and teams
-- [ ] 3. Analysis in the site: built and tested, **waiting for the owner’s feedback**
-- [ ] 4. Resume import
+- [x] 3. Analysis in the site
+- [ ] 4. Resume import: built and tested, **waiting for the owner to try real resumes**
 - [ ] 5. Sharing
 - [ ] 6. Launch
 
@@ -28,6 +28,10 @@ npm run dev
 ```
 
 Then open http://localhost:3000. To analyze teams, put your OpenAI key after `OPENAI_API_KEY=` in `.env` and restart.
+
+### Resume import
+
+PDF, Word (.docx), text and Markdown files up to 10 MB. The file is read in the browser and never uploaded. Its text, with email addresses, phone numbers and links removed, goes to the AI service once and isn't saved. Imports have their own daily limit (5 per guest) and count towards the spending cap.
 
 ### Limits and cost
 

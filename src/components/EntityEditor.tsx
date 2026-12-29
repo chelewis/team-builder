@@ -1,20 +1,25 @@
 'use client';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { EntityDto } from '@/lib/api-types';
 import { LIMITS } from '@/lib/limits';
+import { extractText, FileError } from '@/lib/resume/extract-text';
+import type { ResumeResult } from '@/lib/resume/read';
 import { entitySchema, type EntityInput } from '@/lib/validation';
+import { api } from './api';
 import { Modal } from './Modal';
 
-type Row = { id: number; key: string; type: 'text' | 'number'; value: string; unit: string };
+type Row = { id: number; key: string; type: 'text' | 'number'; value: string; unit: string; note?: string; warn?: boolean };
 
 type Props = {
   entity: EntityDto | null;
   knownKeys: string[];
+  /** A resume to read as soon as the editor opens. */
+  resume?: File;
   onSave: (input: EntityInput) => Promise<void>;
   onClose: () => void;
 };
 
-export function EntityEditor({ entity, knownKeys, onSave, onClose }: Props) {
+export function EntityEditor({ entity, knownKeys, resume, onSave, onClose }: Props) {
   const nextId = useRef(0);
   const blank = (): Row => ({ id: nextId.current++, key: '', type: 'text', value: '', unit: '' });
   const [name, setName] = useState(entity?.name ?? '');
@@ -34,8 +39,80 @@ export function EntityEditor({ entity, knownKeys, onSave, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const [focusId, setFocusId] = useState<number | null>(null);
 
+  const [reading, setReading] = useState(false);
+  const [report, setReport] = useState<{ message: string; failed: boolean } | null>(null);
+  // The latest rows, for when a resume comes back after more typing.
+  const latest = useRef(rows);
+  latest.current = rows;
+  const open = useRef(true);
+  const started = useRef(false);
+
   const change = (id: number, patch: Partial<Row>) =>
-    setRows((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setRows((list) =>
+      list.map((r) => {
+        if (r.id !== id) return r;
+        // Once a value is edited, the note about where it came from no longer applies.
+        const edited = 'value' in patch || 'unit' in patch || 'type' in patch;
+        return { ...r, ...patch, ...(edited ? { note: undefined, warn: false } : {}) };
+      }),
+    );
+
+  async function fill(file: File) {
+    setReading(true);
+    setReport({ message: `Reading ${file.name}…`, failed: false });
+    try {
+      const { text, cut } = await extractText(file);
+      if (!open.current) return;
+      setReport({ message: 'Picking out the useful details…', failed: false });
+      const found = await api<ResumeResult>('POST', 'resume', { text });
+      if (!open.current) return;
+
+      // Nothing the user already has is ever replaced.
+      const have = latest.current.filter((r) => r.key.trim() || r.value.trim());
+      const names = new Set(have.map((r) => r.key.trim().toLowerCase()));
+      const kept = found.attributes.filter((a) => names.has(a.key.toLowerCase())).map((a) => a.key);
+      const added = found.attributes
+        .filter((a) => !names.has(a.key.toLowerCase()))
+        .slice(0, LIMITS.attributesPerEntity - have.length)
+        .map((a) => ({ ...a, id: nextId.current++ }));
+      setRows([...have, ...added]);
+      if (found.name) setName((n) => (n.trim() ? n : found.name));
+      setPrivate(true);
+
+      const check = added.filter((a) => a.warn).length;
+      setReport({
+        failed: false,
+        message: [
+          added.length ? `Added ${added.length} ${added.length === 1 ? 'attribute' : 'attributes'}.` : 'Nothing new to add.',
+          check ? `${check} ${check === 1 ? 'needs' : 'need'} checking.` : '',
+          kept.length ? `Kept your existing ${kept.join(', ')}.` : '',
+          cut ? 'The file was long, so only the first part was read.' : '',
+          added.length ? 'Edit anything, then save.' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    } catch (e) {
+      if (!open.current) return;
+      const message = e instanceof FileError || e instanceof Error ? e.message : 'That file couldn’t be read.';
+      setReport({ message, failed: true });
+    } finally {
+      if (open.current) setReading(false);
+    }
+  }
+
+  useEffect(() => {
+    open.current = true;
+    if (resume && !started.current) {
+      started.current = true;
+      void fill(resume);
+    }
+    return () => {
+      open.current = false;
+    };
+    // Only on opening: `fill` reads current state through refs and updaters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -77,6 +154,29 @@ export function EntityEditor({ entity, knownKeys, onSave, onClose }: Props) {
           This is a private person
         </label>
         <p className="mut">Analysis won’t use general knowledge about a private person, only what you list here.</p>
+        <div className="cv">
+          <div className="row">
+            <label className={reading ? 'filebutton off' : 'filebutton'}>
+              Fill from a resume
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt,.md"
+                disabled={reading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void fill(file);
+                }}
+              />
+            </label>
+            <span className="mut">PDF, Word (.docx) or text, up to 10 MB</span>
+          </div>
+          <p className={report?.failed ? 'err' : 'report'} role="status">{report?.message}</p>
+          <p className="mut">
+            The resume’s text is sent to an AI service to be read. The file stays on your device, the text isn’t saved, and
+            contact details are left out.
+          </p>
+        </div>
         <div>
           <h3>Attributes</h3>
           <p className="mut">Name them anything. Each value is text or a number.</p>
@@ -134,6 +234,7 @@ export function EntityEditor({ entity, knownKeys, onSave, onClose }: Props) {
               <button type="button" className="rm" aria-label={`Remove attribute ${i + 1}`} onClick={() => setRows((l) => l.filter((r) => r.id !== row.id))}>
                 ×
               </button>
+              {row.note && <p className={row.warn ? 'n warn' : 'n'}>{row.note}</p>}
             </div>
           ))}
         </div>
@@ -152,7 +253,7 @@ export function EntityEditor({ entity, knownKeys, onSave, onClose }: Props) {
         </div>
         <p className="err" role="alert">{error}</p>
         <div className="row">
-          <button className="main" disabled={saving}>{saving ? 'Saving…' : 'Save entity'}</button>
+          <button className="main" disabled={saving || reading}>{saving ? 'Saving…' : 'Save entity'}</button>
           <button type="button" onClick={onClose}>Cancel</button>
         </div>
       </form>

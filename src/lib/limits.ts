@@ -11,4 +11,6 @@ export const LIMITS = {
   importChars: 200_000,
   /** How much team data one analysis may send, which bounds what it can cost. */
   analysisChars: 20_000,
+  resumeChars: 40_000,
+  resumeMinChars: 80,
 } as const;

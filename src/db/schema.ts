@@ -117,6 +117,7 @@ export const aiCalls = pgTable(
     id: id(),
     // Kept when a user is deleted, so that today's spending still adds up.
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: text('kind', { enum: ['analysis', 'resume'] }).notNull().default('analysis'),
     sessionHash: text('session_hash').notNull(),
     ipHash: text('ip_hash').notNull(),
     costUsd: doublePrecision('cost_usd').notNull(),

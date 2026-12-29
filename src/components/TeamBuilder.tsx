@@ -20,7 +20,7 @@ export function TeamBuilder() {
   const [status, setStatus] = useState('Loading your work…');
   const [toast, setToast] = useState<Toast | null>(null);
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<{ entity: EntityDto | null } | null>(null);
+  const [editing, setEditing] = useState<{ entity: EntityDto | null; resume?: File } | null>(null);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [useKnowledge, setKnowledge] = useState(true);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
@@ -276,6 +276,18 @@ export function TeamBuilder() {
           <h2 id="library-title">Everyone and everything</h2>
           <div className="row">
             <button className="main" onClick={() => setEditing({ entity: null })}>New entity</button>
+            <label className="filebutton">
+              Add from resume
+              <input
+                type="file"
+                accept=".pdf,.docx,.txt,.md"
+                onChange={(e) => {
+                  const resume = e.target.files?.[0];
+                  e.target.value = '';
+                  if (resume) setEditing({ entity: null, resume });
+                }}
+              />
+            </label>
             <button onClick={() => setJsonOpen(true)}>Import or export JSON</button>
           </div>
         </div>
@@ -287,7 +299,9 @@ export function TeamBuilder() {
           placeholder="Search names and attributes"
           aria-label="Search entities"
         />
-        <p className="mut">Napoleon, the hammer and jazz are samples. Edit or delete them.</p>
+        <p className="mut">
+          Napoleon, the hammer and jazz are samples. Edit or delete them. A resume’s text is sent to an AI service to be read.
+        </p>
         <div className="cards">
           {shown.map((e) => {
             const on = team.memberIds.includes(e.id);
@@ -329,6 +343,7 @@ export function TeamBuilder() {
       {editing && (
         <EntityEditor
           entity={editing.entity}
+          resume={editing.resume}
           knownKeys={[...new Set(state.entities.flatMap((e) => e.attributes.map((a) => a.key)))]}
           onClose={() => setEditing(null)}
           onSave={async (input) => {

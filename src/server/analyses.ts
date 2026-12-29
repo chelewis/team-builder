@@ -1,19 +1,18 @@
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { analyses, teams } from '../db/schema';
-import {
-  AnalysisError, analyzeTeam, MAX_ATTEMPTS, MAX_OUTPUT_TOKENS, modelName, type ModelClient, type Usage,
-} from '../lib/analysis/analyze';
+import { analyzeTeam, type ModelClient } from '../lib/analysis/analyze';
+import { modelName } from '../lib/ai/structured';
 import { inputHash } from '../lib/analysis/hash';
 import { buildPrompt, PROMPT_VERSION } from '../lib/analysis/prompt';
 import type { AnalysisDto, EntityDto, TeamDto } from '../lib/api-types';
 import { LIMITS } from '../lib/limits';
 import type { AnalysisInput } from '../lib/types';
-import { aiConfig } from './config';
 import { listEntities } from './entities';
 import { AppError, notFound } from './errors';
 import { exampleFor } from './example';
-import { reserve, settle, type Caller } from './quota';
+import { paidCall, worstCase } from './paid';
+import type { Caller } from './quota';
 import { listTeams } from './teams';
 
 /** Built from the database, never from what the browser sends. */
@@ -48,18 +47,6 @@ export async function teamsWithAnalyses(db: Db, userId: string, entities: Entity
       : exampleFor(inputFor(team.memberIds, entities, true));
     return { ...team, analysis };
   });
-}
-
-const cost = (u: Usage) => {
-  const { inputPrice, outputPrice } = aiConfig();
-  return (u.inputTokens * inputPrice + u.outputTokens * outputPrice) / 1_000_000;
-};
-
-/** The most one analysis could cost, erring high: two attempts, both using every output token. */
-function worstCase(input: AnalysisInput) {
-  const { system, user } = buildPrompt(input);
-  const inputTokens = Math.ceil((system.length + user.length) / 2) + 1000;
-  return cost({ inputTokens, outputTokens: MAX_OUTPUT_TOKENS }) * MAX_ATTEMPTS;
 }
 
 type Request = { teamId: string; useGeneralKnowledge: boolean; fresh: boolean };
@@ -110,27 +97,9 @@ export async function analyzeAndSave(db: Db, caller: Caller, request: Request, c
   }
 
   const modelClient = client();
-  const callId = await reserve(db, caller, worstCase(input));
-  let record;
-  try {
-    record = await analyzeTeam(input, { client: modelClient, model });
-  } catch (e) {
-    if (!(e instanceof AnalysisError)) {
-      // Unexpected: keep the booked cost, as the call may have been billed.
-      await settle(db, callId, { costUsd: worstCase(input), counted: true });
-      throw e;
-    }
-    const used = cost(e.usage);
-    const unanswered = e.detail === 'no response';
-    await settle(db, callId, {
-      costUsd: unanswered ? worstCase(input) : used,
-      // Someone isn't charged one of their analyses for the provider being down.
-      counted: used > 0,
-    });
-    if (e.code !== 'refused') console.error('Analysis failed:', e.code, e.detail?.slice(0, 300));
-    throw new AppError(e.code === 'refused' ? 422 : 502, e.message);
-  }
-  await settle(db, callId, { costUsd: cost(record.usage), counted: true });
+  const record = await paidCall(db, caller, 'analysis', worstCase(buildPrompt(input)), () =>
+    analyzeTeam(input, { client: modelClient, model }),
+  );
   await db.insert(analyses).values({
     teamId: team.id,
     inputSnapshot: record.inputSnapshot,

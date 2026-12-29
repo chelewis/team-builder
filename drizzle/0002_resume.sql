@@ -1,0 +1,1 @@
+ALTER TABLE "ai_calls" ADD COLUMN "kind" text DEFAULT 'analysis' NOT NULL;

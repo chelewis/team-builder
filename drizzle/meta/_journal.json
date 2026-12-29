@@ -15,6 +15,13 @@
       "when": 1798566454252,
       "tag": "0001_analyses",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798567282669,
+      "tag": "0002_resume",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,15 @@ export function hashIp(ip: string): string {
 }
 
 export type Caller = Session & { ipHash: string };
+export type Kind = 'analysis' | 'resume';
+
+/** Each kind of call has its own daily allowance; the spending cap covers them all. */
+function limits(kind: Kind, session: Session) {
+  const config = aiConfig();
+  return kind === 'analysis'
+    ? { own: session.isGuest ? config.guestPerDay : config.userPerDay, ip: config.ipPerDay, noun: 'analyses' }
+    : { own: session.isGuest ? config.guestResumesPerDay : config.userResumesPerDay, ip: config.ipResumesPerDay, noun: 'resume imports' };
+}
 
 async function used(db: Pick<Db, 'select'>, where: SQL) {
   const [row] = await db
@@ -35,14 +44,15 @@ async function used(db: Pick<Db, 'select'>, where: SQL) {
 }
 
 export async function analysesLeft(db: Db, session: Session): Promise<number> {
-  const config = aiConfig();
-  const limit = session.isGuest ? config.guestPerDay : config.userPerDay;
-  return Math.max(0, limit - (await used(db, eq(aiCalls.userId, session.userId))));
+  const mine = and(eq(aiCalls.userId, session.userId), eq(aiCalls.kind, 'analysis'))!;
+  return Math.max(0, limits('analysis', session).own - (await used(db, mine)));
 }
 
 /** Books a call before it is made, or explains why it can't be. */
-export function reserve(db: Db, caller: Caller, worstCaseUsd: number): Promise<string> {
+export function reserve(db: Db, caller: Caller, kind: Kind, worstCaseUsd: number): Promise<string> {
   const config = aiConfig();
+  const limit = limits(kind, caller);
+  const ofKind = (where: SQL) => and(where, eq(aiCalls.kind, kind))!;
   return db.transaction(async (tx) => {
     // One booking at a time, so that requests sent together can't all slip under a limit.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ai_calls'))`);
@@ -51,18 +61,22 @@ export function reserve(db: Db, caller: Caller, worstCaseUsd: number): Promise<s
       .select({ id: aiCalls.id })
       .from(aiCalls)
       .where(
-        and(eq(aiCalls.userId, caller.userId), eq(aiCalls.pending, true), gt(aiCalls.createdAt, new Date(Date.now() - RUNNING_MS))),
+        and(
+          eq(aiCalls.userId, caller.userId),
+          eq(aiCalls.kind, kind),
+          eq(aiCalls.pending, true),
+          gt(aiCalls.createdAt, new Date(Date.now() - RUNNING_MS)),
+        ),
       )
       .limit(1);
-    if (running) throw new AppError(409, 'An analysis is already running. Wait for it to finish.');
+    if (running) throw new AppError(409, 'One is already running. Wait for it to finish.');
 
-    const limit = caller.isGuest ? config.guestPerDay : config.userPerDay;
     if (
-      (await used(tx, eq(aiCalls.userId, caller.userId))) >= limit ||
-      (await used(tx, eq(aiCalls.sessionHash, caller.sessionHash))) >= limit
+      (await used(tx, ofKind(eq(aiCalls.userId, caller.userId)))) >= limit.own ||
+      (await used(tx, ofKind(eq(aiCalls.sessionHash, caller.sessionHash)))) >= limit.own
     )
-      throw new AppError(429, `You’ve used all ${limit} of today’s analyses. More arrive at midnight UTC.`);
-    if ((await used(tx, eq(aiCalls.ipHash, caller.ipHash))) >= config.ipPerDay)
+      throw new AppError(429, `You’ve used all ${limit.own} of today’s ${limit.noun}. More arrive at midnight UTC.`);
+    if ((await used(tx, ofKind(eq(aiCalls.ipHash, caller.ipHash)))) >= limit.ip)
       throw new AppError(429, 'Your network has reached today’s limit. Try again after midnight UTC.');
 
     const [spent] = await tx
@@ -70,11 +84,11 @@ export function reserve(db: Db, caller: Caller, worstCaseUsd: number): Promise<s
       .from(aiCalls)
       .where(today());
     if (spent!.usd + worstCaseUsd > config.dailyCapUsd)
-      throw new AppError(503, 'Analysis is switched off for today because the site reached its daily limit. It returns at midnight UTC.');
+      throw new AppError(503, 'AI features are switched off for today because the site reached its daily limit. They return at midnight UTC.');
 
     const [row] = await tx
       .insert(aiCalls)
-      .values({ userId: caller.userId, sessionHash: caller.sessionHash, ipHash: caller.ipHash, costUsd: worstCaseUsd })
+      .values({ kind, userId: caller.userId, sessionHash: caller.sessionHash, ipHash: caller.ipHash, costUsd: worstCaseUsd })
       .returning({ id: aiCalls.id });
     return row!.id;
   });

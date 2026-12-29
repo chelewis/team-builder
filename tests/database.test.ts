@@ -11,6 +11,7 @@ import { assertSameOrigin } from '../src/server/http';
 import { reply } from '../e2e/stub-openai.mjs';
 import type { ModelClient } from '../src/lib/analysis/analyze';
 import { analyzeAndSave, teamsWithAnalyses } from '../src/server/analyses';
+import { importResume } from '../src/server/resume';
 import { analysesLeft, type Caller } from '../src/server/quota';
 import { createGuest, findSession, findUser } from '../src/server/sessions';
 import * as T from '../src/server/teams';
@@ -242,11 +243,37 @@ describe.skipIf(!url)('analysis', () => {
   ] as const)('gives a clear message and fair accounting on %s', async (kind, status, left, paid) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const v = await visitor();
-    await expect(ask(v, fake(kind))).rejects.toMatchObject({ status, message: expect.stringMatching(/analy/i) });
+    await expect(ask(v, fake(kind))).rejects.toMatchObject({ status, message: expect.stringMatching(/analy|AI service/i) });
     expect(await analysesLeft(db, v.caller)).toBe(left);
     expect((await spent()) > 0).toBe(paid);
     expect((await v.view())!.example).toBe(true);
     log.mockRestore();
+  });
+
+  it('limits resume imports separately, and keeps none of the text', async () => {
+    vi.stubEnv('LIMIT_GUEST_RESUMES_PER_DAY', '1');
+    const v = await visitor();
+    const text = `Zebedee Quillfeather keeps bees and repairs clocks. ${'Long history of both. '.repeat(5)}`;
+    const found = {
+      isResume: true, name: 'Zebedee', jobs: [],
+      attributes: [{ name: 'Hobby', type: 'text', value: 'Bees', unit: '', quote: 'keeps bees' }],
+    };
+    const client = () => ({
+      async create() {
+        return {
+          model: 'm', status: 'completed',
+          output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(found) }] }],
+          usage: { input_tokens: 1000, output_tokens: 1000 },
+        } as never;
+      },
+    });
+    await expect(importResume(db, v.caller, text, client)).resolves.toMatchObject({ name: 'Zebedee' });
+    await expect(importResume(db, v.caller, text, client)).rejects.toMatchObject({ status: 429 });
+    expect(await analysesLeft(db, v.caller)).toBe(5);
+    const stored = await db.execute(sql`
+      select (select json_agg(c)::text from ai_calls c) || (select json_agg(e)::text from entities e)
+          || (select json_agg(a)::text from attributes a) || coalesce((select json_agg(n)::text from analyses n), '') as everything`);
+    expect(String(stored.rows[0]!.everything)).not.toContain('Quillfeather');
   });
 
   it('asks for two members and bounds how much data is sent', async () => {

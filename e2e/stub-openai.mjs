@@ -18,13 +18,28 @@ export function reply(names) {
   };
 }
 
+function resume(input) {
+  const none = { isResume: false, name: '', attributes: [], jobs: [] };
+  // Proves the text really was read from the file, with contact details taken out first.
+  if (!input.includes('Northwind Logistics') || input.includes('@example.com')) return none;
+  return {
+    isResume: true,
+    name: 'Jordan Okafor',
+    attributes: [
+      { name: 'Current role', type: 'text', value: 'Integration Engineer', unit: '', quote: 'Integration Engineer' },
+      { name: 'Top skills', type: 'text', value: 'SQL, Python', unit: '', quote: 'Skills: SQL, Python' },
+    ],
+    jobs: [{ title: 'Integration Engineer', start: '2021-03', end: null }],
+  };
+}
+
 const server = createServer((request, response) => {
   let body = '';
   request.on('data', (chunk) => (body += chunk));
   request.on('end', () => {
     if (request.method !== 'POST') return response.end('ok');
-    const { input } = JSON.parse(body);
-    const names = JSON.parse(input.slice(input.indexOf('['))).map((m) => m.name);
+    const { input, text } = JSON.parse(body);
+    const value = text.format.name === 'resume' ? resume(input) : reply(JSON.parse(input.slice(input.indexOf('['))).map((m) => m.name));
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(
       JSON.stringify({
@@ -32,7 +47,7 @@ const server = createServer((request, response) => {
         object: 'response',
         model: 'stub-model',
         status: 'completed',
-        output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(reply(names)), annotations: [] }] }],
+        output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(value), annotations: [] }] }],
         usage: { input_tokens: 1000, output_tokens: 1000 },
       }),
     );
