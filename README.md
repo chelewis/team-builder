@@ -8,7 +8,7 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 
 ## Status
 
-- [ ] 1. Analysis quality: code and tests done, **waiting for a real run and the owner's read-through**
+- [ ] 1. Analysis quality: run on 20 teams, **waiting for the owner’s read-through**
 - [ ] 2. Entities and teams
 - [ ] 3. Analysis in the site
 - [ ] 4. Resume import
