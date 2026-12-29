@@ -80,3 +80,41 @@ test('fits a 360px screen', async ({ page }) => {
   await open(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('analyzes a team, marks it out of date, then shows the previous best', async ({ page }) => {
+  await open(page);
+  const result = page.getByRole('region', { name: 'Analysis' });
+  await expect(result).toContainText('This is an example analysis');
+
+  await page.getByRole('button', { name: 'Analyze this team' }).click();
+  await expect(result.getByRole('heading', { name: 'Stub best for 3' })).toBeVisible();
+  await expect(result).not.toContainText('Nobody Real');
+  await expect(page.getByText('4 analyses left today')).toBeVisible();
+
+  await board(page).getByRole('button', { name: 'Remove Jazz' }).click();
+  await expect(result).toContainText('The team has changed');
+  await page.getByRole('button', { name: 'Analyze this team' }).click();
+  await expect(result.getByRole('heading', { name: 'Stub best for 2' })).toBeVisible();
+  await expect(result).toContainText('Previous analysis said: Stub best for 3');
+
+  // Going back to an earlier team reuses its result and costs nothing.
+  await card(page, 'Jazz').getByRole('button', { name: 'Add to team' }).click();
+  await page.getByRole('button', { name: 'Analyze this team' }).click();
+  await expect(result.getByRole('heading', { name: 'Stub best for 3' })).toBeVisible();
+  await expect(page.getByText('3 analyses left today')).toBeVisible();
+
+  await page.reload();
+  await expect(result.getByRole('heading', { name: 'Stub best for 3' })).toBeVisible();
+});
+
+test('explains when the daily analyses run out', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Analyze this team' }).click();
+  for (let left = 4; left > 0; left--) {
+    await expect(page.getByText(`${left} ${left === 1 ? 'analysis' : 'analyses'} left today`)).toBeVisible();
+    await page.getByRole('button', { name: 'Get a fresh take' }).click();
+  }
+  await expect(page.getByText('0 analyses left today')).toBeVisible();
+  await page.getByRole('button', { name: 'Get a fresh take' }).click();
+  await expect(page.getByRole('region', { name: 'Analysis' }).getByRole('alert')).toContainText('used all 5');
+});

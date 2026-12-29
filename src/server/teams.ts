@@ -10,7 +10,7 @@ import { AppError, notFound } from './errors';
 const live = (userId: string, id: string) =>
   and(eq(teams.id, id), eq(teams.ownerId, userId), isNull(teams.deletedAt));
 
-export async function listTeams(db: Db, userId: string): Promise<TeamDto[]> {
+export async function listTeams(db: Db, userId: string): Promise<Omit<TeamDto, 'analysis'>[]> {
   const mine = and(eq(teams.ownerId, userId), isNull(teams.deletedAt));
   const list = await db.select().from(teams).where(mine).orderBy(asc(teams.createdAt));
   const members = await db

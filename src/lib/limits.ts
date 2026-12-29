@@ -9,4 +9,6 @@ export const LIMITS = {
   teamsPerUser: 50,
   membersPerTeam: 6,
   importChars: 200_000,
+  /** How much team data one analysis may send, which bounds what it can cost. */
+  analysisChars: 20_000,
 } as const;

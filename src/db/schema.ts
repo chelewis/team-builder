@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  boolean, check, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
+import type { Analysis } from '../lib/analysis/schema';
+import type { AnalysisInput } from '../lib/types';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -84,4 +86,44 @@ export const teamMembers = pgTable(
     position: integer('position').notNull(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.entityId] })],
+);
+
+export const analyses = pgTable(
+  'analyses',
+  {
+    id: id(),
+    teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+    /** Keeps an old analysis readable after its entities change. */
+    inputSnapshot: jsonb('input_snapshot').$type<AnalysisInput>().notNull(),
+    inputHash: text('input_hash').notNull(),
+    useGeneralKnowledge: boolean('use_general_knowledge').notNull(),
+    result: jsonb('result').$type<Analysis>().notNull(),
+    /** The model asked for, which saved results are matched on. */
+    model: text('model').notNull(),
+    servedModel: text('served_model').notNull(),
+    promptVersion: text('prompt_version').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('analyses_team').on(t.teamId, t.createdAt), index('analyses_hash').on(t.inputHash)],
+);
+
+/**
+ * One row per paid call, for the limits and the spending cap. A row is written
+ * before the call with the most it could cost, then corrected afterwards.
+ */
+export const aiCalls = pgTable(
+  'ai_calls',
+  {
+    id: id(),
+    // Kept when a user is deleted, so that today's spending still adds up.
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    sessionHash: text('session_hash').notNull(),
+    ipHash: text('ip_hash').notNull(),
+    costUsd: doublePrecision('cost_usd').notNull(),
+    /** False when the provider refused the request outright, so nothing was used. */
+    counted: boolean('counted').notNull().default(true),
+    pending: boolean('pending').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_calls_created').on(t.createdAt)],
 );

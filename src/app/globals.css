@@ -44,6 +44,22 @@ button:disabled { opacity: .55; cursor: default; }
 .slot .x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; padding: 0; border: 0; font-size: 24px; }
 .slot.add button { width: 100%; height: 150px; border: 3px dashed #ffffffb0; border-bottom: 0; border-radius: 14px 14px 0 0; padding: 4px; }
 
+.go-row { margin-top: 20px; column-gap: 20px; }
+.board button.go { background: #fff; color: #2a0f12; border-color: #fff; font-size: 18px; padding: 10px 24px; }
+.board .check input { flex: none; accent-color: #2a0f12; }
+
+.result .best { font-size: clamp(30px, 5vw, 48px); max-width: 20ch; margin: 6px 0 10px; }
+.result .why { max-width: 62ch; }
+.result > .mut { margin-top: 8px; }
+.result .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 40px; margin-top: 28px; }
+.result ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 14px; }
+.result li > div { margin-top: 5px; }
+.result { overflow-wrap: anywhere; }
+.ev { display: inline-block; font-size: 13px; border: 1.5px solid var(--line); background: var(--bg); border-radius: 7px; padding: 1px 8px; margin: 3px 5px 0 0; }
+.missing { background: var(--blue); color: var(--onblue); border-radius: 16px; padding: 20px; margin-top: 28px; }
+.note { font-weight: 500; margin-bottom: 14px; }
+@media (max-width: 640px) { .result .cols { grid-template-columns: minmax(0, 1fr); } }
+
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: 15px; }
 th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1.5px solid var(--line); min-width: 130px; overflow-wrap: anywhere; }

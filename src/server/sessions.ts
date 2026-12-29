@@ -7,14 +7,19 @@ import { seedGuest } from './seed';
 export const SESSION_DAYS = 90;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-export async function findUser(db: Db, token: string | undefined): Promise<string | null> {
+export type Session = { userId: string; sessionHash: string; isGuest: boolean };
+
+export async function findSession(db: Db, token: string | undefined): Promise<Session | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ userId: sessions.userId })
+    .select({ userId: sessions.userId, sessionHash: sessions.tokenHash, isGuest: users.isGuest })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, new Date())));
-  return row?.userId ?? null;
+  return row ?? null;
 }
+
+export const findUser = async (db: Db, token: string | undefined) => (await findSession(db, token))?.userId ?? null;
 
 /** A new guest with the sample team, and the token for their cookie. */
 export async function createGuest(db: Db) {

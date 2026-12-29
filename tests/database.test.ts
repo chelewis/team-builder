@@ -3,12 +3,16 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
 import * as E from '../src/server/entities';
 import { assertSameOrigin } from '../src/server/http';
-import { createGuest, findUser } from '../src/server/sessions';
+import { reply } from '../e2e/stub-openai.mjs';
+import type { ModelClient } from '../src/lib/analysis/analyze';
+import { analyzeAndSave, teamsWithAnalyses } from '../src/server/analyses';
+import { analysesLeft, type Caller } from '../src/server/quota';
+import { createGuest, findSession, findUser } from '../src/server/sessions';
 import * as T from '../src/server/teams';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -116,6 +120,146 @@ describe.skipIf(!url)('database', () => {
   });
 });
 
+describe.skipIf(!url)('analysis', () => {
+  let pool: Pool;
+  let db: Db;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: url });
+    db = drizzle(pool, { schema });
+  });
+  afterAll(() => pool.end());
+  // Each test starts with no calls on the books and the normal limits.
+  beforeEach(async () => {
+    await db.delete(schema.aiCalls);
+    vi.unstubAllEnvs();
+  });
+
+  let ips = 0;
+  async function visitor(ipHash = `ip-${ips++}`) {
+    const { token } = await createGuest(db);
+    const caller: Caller = { ...(await findSession(db, token))!, ipHash };
+    const teamId = (await T.listTeams(db, caller.userId))[0]!.id;
+    const view = async () =>
+      (await teamsWithAnalyses(db, caller.userId, await E.listEntities(db, caller.userId))).find((t) => t.id === teamId)!.analysis;
+    return { caller, teamId, view };
+  }
+
+  type Fake = 'good' | 'refusal' | 'garbage' | 'down' | 'silent';
+  function fake(kind: Fake = 'good') {
+    const calls = { n: 0 };
+    const client: ModelClient = {
+      async create(request) {
+        calls.n++;
+        if (kind === 'down') throw Object.assign(new Error(), { status: 500 });
+        if (kind === 'silent') throw new Error('timeout');
+        const input = request.input as string;
+        const names = (JSON.parse(input.slice(input.indexOf('['))) as { name: string }[]).map((m) => m.name);
+        const part =
+          kind === 'refusal'
+            ? { type: 'refusal', refusal: 'no' }
+            : { type: 'output_text', text: kind === 'good' ? JSON.stringify(reply(names)) : 'BANANA' };
+        return {
+          model: 'served', status: 'completed', output: [{ type: 'message', content: [part] }],
+          usage: { input_tokens: 1000, output_tokens: 1000 },
+        } as never;
+      },
+    };
+    return { calls, make: () => client };
+  }
+
+  const ask = (v: Awaited<ReturnType<typeof visitor>>, client: ReturnType<typeof fake>, fresh = false, useGeneralKnowledge = true) =>
+    analyzeAndSave(db, v.caller, { teamId: v.teamId, fresh, useGeneralKnowledge }, client.make);
+  const spent = async () => (await db.select().from(schema.aiCalls)).reduce((s, c) => s + c.costUsd, 0);
+
+  it('saves a checked result and reuses it without paying again', async () => {
+    const v = await visitor();
+    const ai = fake();
+    expect((await v.view())!.example).toBe(true);
+    await ask(v, ai);
+    const first = (await v.view())!;
+    expect(first.outOfDate).toBe(false);
+    expect(JSON.stringify(first.result)).not.toContain('Nobody Real');
+    expect(await ask(v, ai)).toEqual({ reused: true });
+    expect(ai.calls.n).toBe(1);
+    await ask(v, ai, true);
+    expect(ai.calls.n).toBe(2);
+    await ask(v, ai, false, false);
+    expect(ai.calls.n).toBe(3);
+    expect(await analysesLeft(db, v.caller)).toBe(2);
+    expect(await spent()).toBeCloseTo(3 * 0.012);
+  });
+
+  it('keeps the old result readable and out of date after a member changes', async () => {
+    const v = await visitor();
+    await ask(v, fake());
+    const jazz = (await E.listEntities(db, v.caller.userId)).find((e) => e.name === 'Jazz')!;
+    await E.updateEntity(db, v.caller.userId, jazz.id, { name: 'Bebop', isPrivatePerson: true, attributes: [] });
+    expect(await v.view()).toMatchObject({ outOfDate: true, previousBest: null });
+  });
+
+  it('won’t analyze or reuse across users', async () => {
+    const a = await visitor();
+    const b = await visitor();
+    const ai = fake();
+    await ask(a, ai);
+    await expect(ask({ ...b, teamId: a.teamId }, ai)).rejects.toMatchObject({ status: 404 });
+    // The same starter data, but another user's result is never handed over.
+    await ask(b, ai);
+    expect(ai.calls.n).toBe(2);
+  });
+
+  it('limits each user, even with requests sent at once', async () => {
+    vi.stubEnv('LIMIT_GUEST_PER_DAY', '1');
+    const v = await visitor();
+    const ai = fake();
+    const results = await Promise.allSettled([ask(v, ai, true), ask(v, ai, true), ask(v, ai, true)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(ai.calls.n).toBe(1);
+    await expect(ask(v, ai, true)).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('limits an IP address across guests', async () => {
+    vi.stubEnv('LIMIT_IP_PER_DAY', '1');
+    await ask(await visitor('shared'), fake());
+    await expect(ask(await visitor('shared'), fake())).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('switches off at the spending cap without calling the model', async () => {
+    vi.stubEnv('DAILY_SPEND_CAP_USD', '0');
+    const ai = fake();
+    await expect(ask(await visitor(), ai)).rejects.toMatchObject({ status: 503, message: expect.stringContaining('daily limit') });
+    expect(ai.calls.n).toBe(0);
+  });
+
+  it.each([
+    // kind, status, analyses left afterwards, whether money is on the books
+    ['refusal', 422, 4, true],
+    ['garbage', 502, 4, true],
+    ['down', 502, 5, false],
+    // No answer at all may still be billed, so the money stays booked but the user isn't charged.
+    ['silent', 502, 5, true],
+  ] as const)('gives a clear message and fair accounting on %s', async (kind, status, left, paid) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const v = await visitor();
+    await expect(ask(v, fake(kind))).rejects.toMatchObject({ status, message: expect.stringMatching(/analy/i) });
+    expect(await analysesLeft(db, v.caller)).toBe(left);
+    expect((await spent()) > 0).toBe(paid);
+    expect((await v.view())!.example).toBe(true);
+    log.mockRestore();
+  });
+
+  it('asks for two members and bounds how much data is sent', async () => {
+    const v = await visitor();
+    const ids = (await T.listTeams(db, v.caller.userId))[0]!.memberIds;
+    const long = Array.from({ length: 50 }, (_, i) => ({ key: `k${i}`, type: 'text' as const, value: 'x'.repeat(400) }));
+    await E.updateEntity(db, v.caller.userId, ids[0]!, { name: 'Wordy', isPrivatePerson: false, attributes: long });
+    await expect(ask(v, fake())).rejects.toMatchObject({ status: 400, message: expect.stringContaining('too much detail') });
+    for (const id of ids.slice(1)) await T.removeMember(db, v.caller.userId, v.teamId, id);
+    await expect(ask(v, fake())).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('same-origin check', () => {
   const request = (headers: Record<string, string>) => new Request('http://site.test/api/x', { method: 'POST', headers });
   it('allows the site itself', () => {
@@ -124,5 +268,9 @@ describe('same-origin check', () => {
   it('refuses other sites', () => {
     expect(() => assertSameOrigin(request({ host: 'site.test', origin: 'http://evil.test' }))).toThrow();
     expect(() => assertSameOrigin(request({ host: 'site.test', 'sec-fetch-site': 'cross-site' }))).toThrow();
+  });
+  it('trusts the browser’s own header when a proxy rewrites Origin', () => {
+    const headers = { host: 'site.test', origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' };
+    expect(() => assertSameOrigin(request(headers))).not.toThrow();
   });
 });

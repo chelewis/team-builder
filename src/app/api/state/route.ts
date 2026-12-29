@@ -2,18 +2,18 @@ import { cookies } from 'next/headers';
 import { db } from '@/db/client';
 import { listEntities } from '@/server/entities';
 import { assertSameOrigin, handle, json, SESSION_COOKIE } from '@/server/http';
-import { createGuest, findUser, SESSION_DAYS } from '@/server/sessions';
-import { listTeams } from '@/server/teams';
+import { teamsWithAnalyses } from '@/server/analyses';
+import { analysesLeft } from '@/server/quota';
+import { createGuest, findSession, SESSION_DAYS } from '@/server/sessions';
 
 /** Everything the page shows. A visitor without a session becomes a guest here. */
 export function POST(request: Request) {
   return handle(async () => {
     assertSameOrigin(request);
     const jar = await cookies();
-    let userId = await findUser(db(), jar.get(SESSION_COOKIE)?.value);
-    if (!userId) {
+    let session = await findSession(db(), jar.get(SESSION_COOKIE)?.value);
+    if (!session) {
       const guest = await createGuest(db());
-      userId = guest.userId;
       jar.set(SESSION_COOKIE, guest.token, {
         httpOnly: true,
         sameSite: 'lax',
@@ -21,7 +21,13 @@ export function POST(request: Request) {
         path: '/',
         maxAge: SESSION_DAYS * 86_400,
       });
+      session = (await findSession(db(), guest.token))!;
     }
-    return json({ entities: await listEntities(db(), userId), teams: await listTeams(db(), userId) });
+    const entities = await listEntities(db(), session.userId);
+    return json({
+      entities,
+      teams: await teamsWithAnalyses(db(), session.userId, entities),
+      analysesLeft: await analysesLeft(db(), session),
+    });
   });
 }

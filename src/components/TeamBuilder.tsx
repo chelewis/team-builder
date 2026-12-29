@@ -8,9 +8,11 @@ import { api, loadState } from './api';
 import { EntityEditor } from './EntityEditor';
 import { Face } from './Face';
 import { JsonDialog } from './JsonDialog';
+import { Results } from './Results';
 
 type Toast = { message: string; undo?: () => void };
 const TEAM_KEY = 'team-builder.team';
+const KNOW_KEY = 'team-builder.general-knowledge';
 
 export function TeamBuilder() {
   const [state, setState] = useState<State | null>(null);
@@ -20,6 +22,9 @@ export function TeamBuilder() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ entity: EntityDto | null } | null>(null);
   const [jsonOpen, setJsonOpen] = useState(false);
+  const [useKnowledge, setKnowledge] = useState(true);
+  const [analyzing, setAnalyzing] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ teamId: string; message: string } | null>(null);
   const started = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -53,6 +58,7 @@ export function TeamBuilder() {
     queue.current = refresh().then(
       () => {
         setTeamId(localStorage.getItem(TEAM_KEY) ?? '');
+        setKnowledge(localStorage.getItem(KNOW_KEY) !== 'off');
         setStatus('Saved');
       },
       (e: Error) => setStatus(e.message),
@@ -97,6 +103,25 @@ export function TeamBuilder() {
   const shown = state.entities.filter(
     (e) => !needle || [e.name, ...e.attributes.flatMap((a) => [a.key, String(a.value)])].some((s) => s.toLowerCase().includes(needle)),
   );
+
+  const analysis = team.analysis;
+  const switched = !!analysis && !analysis.example && analysis.useGeneralKnowledge !== useKnowledge;
+  const current = !!analysis && !analysis.example && !analysis.outOfDate && !switched;
+
+  /** Runs outside the queue, so the team can still be edited while it works. */
+  async function analyze(fresh: boolean) {
+    const id = team.id;
+    setAnalyzing(id);
+    setFailure(null);
+    try {
+      await queue.current;
+      await api('POST', `teams/${id}/analysis`, { useGeneralKnowledge: useKnowledge, fresh });
+    } catch (e) {
+      setFailure({ teamId: id, message: (e as Error).message });
+    }
+    await run(async () => {}).catch(() => {});
+    setAnalyzing(null);
+  }
 
   const addMember = (e: EntityDto) =>
     act(async () => {
@@ -176,6 +201,41 @@ export function TeamBuilder() {
             return <div key={i} />;
           })}
         </div>
+        <div className="row go-row">
+          <button className="go" disabled={!!analyzing || members.length < 2} onClick={() => analyze(current)}>
+            {analyzing
+              ? 'Analyzing…'
+              : members.length < 2
+                ? 'Add at least two members'
+                : current
+                  ? 'Get a fresh take'
+                  : 'Analyze this team'}
+          </button>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={useKnowledge}
+              onChange={(e) => {
+                setKnowledge(e.target.checked);
+                localStorage.setItem(KNOW_KEY, e.target.checked ? 'on' : 'off');
+              }}
+            />
+            Use general knowledge about famous things too
+          </label>
+          <span>
+            {state.analysesLeft} {state.analysesLeft === 1 ? 'analysis' : 'analyses'} left today
+          </span>
+        </div>
+      </section>
+
+      <section className="band soft result" aria-label="Analysis" aria-live="polite">
+        <Results
+          analysis={analysis}
+          members={members.length}
+          busy={analyzing === team.id}
+          error={failure?.teamId === team.id ? failure.message : ''}
+          switched={switched}
+        />
       </section>
 
       <section className="band" aria-labelledby="compare-title">

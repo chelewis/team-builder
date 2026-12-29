@@ -9,8 +9,8 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 ## Status
 
 - [x] 1. Analysis quality: results approved by the owner
-- [ ] 2. Entities and teams: built and tested, **waiting for the owner’s feedback**
-- [ ] 3. Analysis in the site
+- [x] 2. Entities and teams
+- [ ] 3. Analysis in the site: built and tested, **waiting for the owner’s feedback**
 - [ ] 4. Resume import
 - [ ] 5. Sharing
 - [ ] 6. Launch
@@ -27,7 +27,15 @@ npm run db:migrate
 npm run dev
 ```
 
-Then open http://localhost:3000. Analysis isn't on the page yet: that is milestone 3.
+Then open http://localhost:3000. To analyze teams, put your OpenAI key after `OPENAI_API_KEY=` in `.env` and restart.
+
+### Limits and cost
+
+Each analysis is a paid API call. The defaults are 5 a day per guest, 20 per IP address, and a US$5 daily spending cap for the whole site; change them in `.env`. Days are UTC.
+
+- The cap is worked out from `PRICE_INPUT_PER_MTOK` and `PRICE_OUTPUT_PER_MTOK`. Check them against OpenAI's current price, and set a budget in your OpenAI account too.
+- The IP limit trusts the `x-real-ip` / `x-forwarded-for` header, so host the app behind a proxy that sets it, as Vercel does.
+- Production needs `IP_HASH_SECRET`, or analysis stays off.
 
 ## Run the analysis report
 

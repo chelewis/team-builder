@@ -35,5 +35,6 @@ export const entitySchema = z.object({
 export type EntityInput = z.infer<typeof entitySchema>;
 
 export const teamNameSchema = z.object({ name: trimmed(LIMITS.teamName, 'A team name') });
+export const analyzeSchema = z.object({ useGeneralKnowledge: z.boolean(), fresh: z.boolean() });
 export const memberSchema = z.object({ entityId: z.uuid() });
 export const importSchema = z.object({ json: z.string().max(LIMITS.importChars, 'That’s too much to import at once.') });
