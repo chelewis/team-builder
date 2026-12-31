@@ -1,4 +1,4 @@
-# Runs the analysis on the 20 eval teams. Started by hand, because each run costs money.
+# Runs the analysis on the eval teams. Started by hand, because each run costs money.
 name: Analysis quality report
 on:
   workflow_dispatch:

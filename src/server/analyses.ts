@@ -16,11 +16,12 @@ import type { Caller } from './quota';
 import { listTeams } from './teams';
 
 /** Built from the database, never from what the browser sends. */
-function inputFor(memberIds: string[], entities: EntityDto[], useGeneralKnowledge: boolean): AnalysisInput {
+function inputFor(team: Pick<TeamDto, 'memberIds' | 'context'>, entities: EntityDto[], useGeneralKnowledge: boolean): AnalysisInput {
   const byId = new Map(entities.map((e) => [e.id, e]));
   return {
     useGeneralKnowledge,
-    members: memberIds.flatMap((id) => {
+    ...(team.context ? { context: team.context } : {}),
+    members: team.memberIds.flatMap((id) => {
       const e = byId.get(id);
       return e ? [{ name: e.name, isPrivatePerson: e.isPrivatePerson, attributes: e.attributes }] : [];
     }),
@@ -41,10 +42,11 @@ export async function teamsWithAnalyses(db: Db, userId: string, entities: Entity
       ? {
           result: latest.result,
           useGeneralKnowledge: latest.useGeneralKnowledge,
-          outOfDate: inputHash(inputFor(team.memberIds, entities, latest.useGeneralKnowledge)) !== latest.inputHash,
+          context: latest.inputSnapshot.context ?? '',
+          outOfDate: inputHash(inputFor(team, entities, latest.useGeneralKnowledge)) !== latest.inputHash,
           previousBest: previous?.result.best.name ?? null,
         }
-      : exampleFor(inputFor(team.memberIds, entities, true));
+      : exampleFor(inputFor(team, entities, true));
     return { ...team, analysis };
   });
 }
@@ -55,7 +57,7 @@ export async function analyzeAndSave(db: Db, caller: Caller, request: Request, c
   const { userId } = caller;
   const team = (await listTeams(db, userId)).find((t) => t.id === request.teamId);
   if (!team) throw notFound();
-  const input = inputFor(team.memberIds, await listEntities(db, userId), request.useGeneralKnowledge);
+  const input = inputFor(team, await listEntities(db, userId), request.useGeneralKnowledge);
   if (input.members.length < 2) throw new AppError(400, 'Add at least two members.');
   if (buildPrompt(input).user.length > LIMITS.analysisChars)
     throw new AppError(400, 'This team has too much detail to analyze. Shorten or remove some attributes.');

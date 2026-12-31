@@ -45,6 +45,7 @@ function payloadFor(found: Awaited<ReturnType<typeof load>>, visible: string[] |
     chosen,
     payload: redactForPublic({
       teamName: found.teamName,
+      context: found.analysis.inputSnapshot.context,
       members: found.members,
       result: found.analysis.result,
       visible: chosen,

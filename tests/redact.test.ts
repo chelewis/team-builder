@@ -96,6 +96,12 @@ describe('other cases', () => {
     });
     expect(payload.improvements).toEqual(['ok']);
   });
+  it('hides a context that mentions a hidden person', () => {
+    const make = (context: string) =>
+      redactForPublic({ teamName: 'x', context, members, result, visible: new Set(['Napoleon', 'Jazz']) }).context;
+    expect(make('Planning Priya’s wedding')).toBe('');
+    expect(make('Planning a wedding')).toBe('Planning a wedding');
+  });
   it('never includes attribute values', () => {
     expect(JSON.stringify(share(members.map((m) => m.name), 'x'))).not.toContain('Commanded armies');
   });

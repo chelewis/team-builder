@@ -23,6 +23,7 @@ export async function listTeams(db: Db, userId: string): Promise<Omit<TeamDto, '
   return list.map((t) => ({
     id: t.id,
     name: t.name,
+    context: t.context ?? '',
     memberIds: members.filter((m) => m.teamId === t.id).map((m) => m.entityId),
   }));
 }
@@ -45,7 +46,11 @@ async function touch(tx: Tx | Db, userId: string, id: string, set: Partial<typeo
   if (!done.length) throw notFound();
 }
 
-export const renameTeam = (db: Db, userId: string, id: string, name: string) => touch(db, userId, id, { name });
+export const updateTeam = (db: Db, userId: string, id: string, { name, context }: { name?: string; context?: string }) =>
+  touch(db, userId, id, {
+    ...(name === undefined ? {} : { name }),
+    ...(context === undefined ? {} : { context: context || null }),
+  });
 
 export const deleteTeam = (db: Db, userId: string, id: string) => touch(db, userId, id, { deletedAt: new Date() });
 

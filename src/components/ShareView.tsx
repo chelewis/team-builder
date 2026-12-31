@@ -40,6 +40,7 @@ export function ShareView({ payload: p }: { payload: PublicPayload }) {
     <>
       <div className="board share-board">
         <p className="share-team">{p.teamName}</p>
+        {p.context && <p>Context: {p.context}</p>}
         <div className="slots">
           {p.members.map((m) => (
             <div className="slot" key={m.name}>

@@ -39,7 +39,7 @@ const server = createServer((request, response) => {
   request.on('end', () => {
     if (request.method !== 'POST') return response.end('ok');
     const { input, text } = JSON.parse(body);
-    const value = text.format.name === 'resume' ? resume(input) : reply(JSON.parse(input.slice(input.indexOf('['))).map((m) => m.name));
+    const value = text.format.name === 'resume' ? resume(input) : reply(JSON.parse(input.slice(input.indexOf('[')).split('\n')[0]).map((m) => m.name));
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(
       JSON.stringify({

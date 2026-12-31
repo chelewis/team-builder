@@ -29,6 +29,13 @@
       "when": 1798577022679,
       "tag": "0003_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798739576405,
+      "tag": "0004_team_context",
+      "breakpoints": true
     }
   ]
 }

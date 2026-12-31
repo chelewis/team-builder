@@ -12,4 +12,6 @@ export type Member = {
 export type AnalysisInput = {
   members: Member[];
   useGeneralKnowledge: boolean;
+  /** The situation to judge the team in, if the user gave one. */
+  context?: string;
 };

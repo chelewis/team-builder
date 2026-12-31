@@ -118,3 +118,18 @@ test('explains when the daily analyses run out', async ({ page }) => {
   await page.getByRole('button', { name: 'Get a fresh take' }).click();
   await expect(page.getByRole('region', { name: 'Analysis' }).getByRole('alert')).toContainText('used all 5');
 });
+
+test('analyzes a team in a context typed just before pressing the button', async ({ page }) => {
+  await open(page);
+  const context = page.getByRole('textbox', { name: 'Context (optional)' });
+  await context.fill('Planning a wedding');
+  await page.getByRole('button', { name: 'Analyze this team' }).click();
+  const result = page.getByRole('region', { name: 'Analysis' });
+  await expect(result).toContainText('Context: Planning a wedding');
+  await expect(result).not.toContainText('The team has changed');
+  await page.reload();
+  await expect(context).toHaveValue('Planning a wedding');
+  await context.fill('');
+  await context.press('Enter');
+  await expect(result).toContainText('The team has changed');
+});

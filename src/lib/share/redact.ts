@@ -13,6 +13,8 @@ export type PublicFinding = { point: string; evidence: Evidence[] };
 
 export type PublicPayload = {
   teamName: string;
+  /** Missing on pages made before contexts existed. */
+  context?: string;
   members: { name: string; hidden: boolean }[];
   best: { name: string; why: string; evidence: Evidence[] };
   runnersUp: PublicDomain[];
@@ -72,9 +74,9 @@ function patternsFor(hidden: Member[], visible: Member[]): RegExp[] {
   return out;
 }
 
-type Input = { teamName: string; members: Member[]; result: Analysis; visible: ReadonlySet<string> };
+type Input = { teamName: string; context?: string; members: Member[]; result: Analysis; visible: ReadonlySet<string> };
 
-export function redactForPublic({ teamName, members, result, visible }: Input): PublicPayload {
+export function redactForPublic({ teamName, context, members, result, visible }: Input): PublicPayload {
   const hidden = members.filter((m) => !visible.has(m.name));
   const shown = members.filter((m) => visible.has(m.name));
   const patterns = patternsFor(hidden, shown);
@@ -110,6 +112,7 @@ export function redactForPublic({ teamName, members, result, visible }: Input): 
 
   return {
     teamName: keep(teamName, [teamName]) ?? 'A team',
+    context: context ? (keep(context, [context]) ?? '') : '',
     members: publicMembers,
     best,
     runnersUp: list(result.runnersUp.map(domain)),

@@ -183,6 +183,21 @@ export function TeamBuilder() {
           <button onClick={newTeam}>New team</button>
           <button onClick={deleteTeam}>Delete team</button>
         </div>
+        <label className="context">
+          Context (optional)
+          <input
+            key={`${team.id}:${team.context}`}
+            type="text"
+            defaultValue={team.context}
+            maxLength={LIMITS.teamContext}
+            placeholder="Where should this team prove itself? Planning a wedding, for example"
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            onBlur={(e) => {
+              const context = e.target.value.trim();
+              if (context !== team.context) act(() => api('PATCH', `teams/${team.id}`, { context }));
+            }}
+          />
+        </label>
         <div className="slots">
           {Array.from({ length: LIMITS.membersPerTeam }, (_, i) => {
             const e = members[i];

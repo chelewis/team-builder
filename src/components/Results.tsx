@@ -54,6 +54,7 @@ export function Results({ analysis, members, busy, error, switched }: Props) {
       ) : analysis.outOfDate || switched ? (
         <p className="note">The team has changed since this analysis. Analyze again to update it.</p>
       ) : null}
+      {analysis.context && <p className="context-used">Context: {analysis.context}</p>}
       <p>Best at</p>
       <h2 className="best">{r.best.name}</h2>
       <p className="why">{r.best.why}</p>

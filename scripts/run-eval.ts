@@ -28,7 +28,7 @@ async function run(team: EvalTeam): Promise<Outcome> {
   const seconds = () => Math.round((Date.now() - start) / 1000);
   try {
     const record = await analyzeTeam(
-      { members: team.members, useGeneralKnowledge: team.useGeneralKnowledge ?? true },
+      { members: team.members, useGeneralKnowledge: team.useGeneralKnowledge ?? true, context: team.context },
       { client },
     );
     console.log(`ok    ${team.id} (${seconds()}s)`);
@@ -56,7 +56,7 @@ function section({ team, record, error, seconds }: Outcome): string {
       .join('; ');
     return `- **${x.name}**${x.isPrivatePerson ? ' (private)' : ''} ${attrs || '_no attributes_'}`;
   });
-  const head = `## ${team.title} \`${team.id}\`\n\n${members.join('\n')}\n\nGeneral knowledge: ${team.useGeneralKnowledge ?? true ? 'on' : 'off'}\n`;
+  const head = `## ${team.title} \`${team.id}\`\n\n${members.join('\n')}\n\nGeneral knowledge: ${team.useGeneralKnowledge ?? true ? 'on' : 'off'}${team.context ? `\n\nContext: ${team.context}` : ''}\n`;
   if (!record) return `${head}\n**Failed:** ${error}\n`;
   const r = record.result;
   const points = (list: typeof r.strengths) => list.map((f) => `- ${f.point} ${cites(f.evidence)}`).join('\n');

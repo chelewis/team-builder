@@ -64,7 +64,7 @@ describe.skipIf(!url)('database', () => {
       () => E.updateEntity(db, mallory, theirEntity, entity('Hacked')),
       () => E.deleteEntity(db, mallory, theirEntity),
       () => E.restoreEntity(db, mallory, theirEntity),
-      () => T.renameTeam(db, mallory, theirTeam, 'Hacked'),
+      () => T.updateTeam(db, mallory, theirTeam, { name: 'Hacked', context: 'Hacked' }),
       () => T.deleteTeam(db, mallory, theirTeam),
       () => T.restoreTeam(db, mallory, theirTeam),
       () => T.addMember(db, mallory, theirTeam, myEntity),
@@ -156,7 +156,7 @@ describe.skipIf(!url)('analysis', () => {
         if (kind === 'down') throw Object.assign(new Error(), { status: 500 });
         if (kind === 'silent') throw new Error('timeout');
         const input = request.input as string;
-        const names = (JSON.parse(input.slice(input.indexOf('['))) as { name: string }[]).map((m) => m.name);
+        const names = (JSON.parse(input.slice(input.indexOf('[')).split('\n')[0]!) as { name: string }[]).map((m) => m.name);
         const part =
           kind === 'refusal'
             ? { type: 'refusal', refusal: 'no' }
@@ -198,6 +198,24 @@ describe.skipIf(!url)('analysis', () => {
     const jazz = (await E.listEntities(db, v.caller.userId)).find((e) => e.name === 'Jazz')!;
     await E.updateEntity(db, v.caller.userId, jazz.id, { name: 'Bebop', isPrivatePerson: true, attributes: [] });
     expect(await v.view()).toMatchObject({ outOfDate: true, previousBest: null });
+  });
+
+  it('goes out of date when the context changes, and keeps the one it was made with', async () => {
+    const v = await visitor();
+    const { userId } = v.caller;
+    const ai = fake();
+    await ask(v, ai);
+    await T.updateTeam(db, userId, v.teamId, { context: 'Planning a wedding' });
+    expect(await v.view()).toMatchObject({ outOfDate: true, context: '' });
+    await ask(v, ai);
+    expect(await v.view()).toMatchObject({ outOfDate: false, context: 'Planning a wedding' });
+    // Renaming leaves the context alone; clearing it brings back the first result for free.
+    await T.updateTeam(db, userId, v.teamId, { name: 'Renamed' });
+    expect((await v.view())!.outOfDate).toBe(false);
+    await T.updateTeam(db, userId, v.teamId, { context: '' });
+    await ask(v, ai);
+    expect(await v.view()).toMatchObject({ outOfDate: false, context: '' });
+    expect(ai.calls.n).toBe(2);
   });
 
   it('won’t analyze or reuse across users', async () => {

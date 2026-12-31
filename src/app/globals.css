@@ -37,6 +37,9 @@ button:disabled { opacity: .55; cursor: default; }
 .board .top { justify-content: space-between; margin-bottom: 20px; }
 .board :focus-visible { outline-color: #fff; }
 .board select, .board input { width: auto; max-width: 100%; background: #fff; color: #2a0f12; border-color: #fff; flex: 1 1 150px; }
+.context { display: block; margin-top: 12px; }
+.board .context input { width: 100%; margin-top: 4px; }
+.context-used { font-weight: 500; margin-bottom: 14px; }
 .slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end; border-bottom: 10px solid #2a0f12; margin-top: 22px; }
 .slot { position: relative; text-align: center; }
 .slot svg { display: block; width: 100%; max-width: 150px; margin: auto; }

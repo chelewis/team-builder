@@ -10,6 +10,7 @@ const cite = (entity: string, attribute: string) => ({ entity, attribute });
 const EXAMPLE: AnalysisDto = {
   example: true,
   useGeneralKnowledge: true,
+  context: '',
   outOfDate: false,
   previousBest: null,
   result: {

@@ -4,7 +4,7 @@ import type { AnalysisInput } from '../types';
 const by = <T>(key: (x: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
 
 /** The same team gives the same hash, whatever order members and attributes are in. */
-export function inputHash({ members, useGeneralKnowledge }: AnalysisInput): string {
+export function inputHash({ members, useGeneralKnowledge, context }: AnalysisInput): string {
   const canonical = members
     .map((m) =>
       JSON.stringify([
@@ -16,5 +16,6 @@ export function inputHash({ members, useGeneralKnowledge }: AnalysisInput): stri
       ]),
     )
     .sort();
-  return createHash('sha256').update(JSON.stringify([canonical, useGeneralKnowledge])).digest('hex');
+  return createHash('sha256').update(// Added only when set, so results saved before contexts existed keep their hash.
+    JSON.stringify([canonical, useGeneralKnowledge, ...(context ? [context] : [])])).digest('hex');
 }

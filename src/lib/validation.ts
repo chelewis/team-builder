@@ -34,6 +34,11 @@ export const entitySchema = z.object({
 
 export type EntityInput = z.infer<typeof entitySchema>;
 
+export const teamUpdateSchema = z.object({
+  name: trimmed(LIMITS.teamName, 'A team name').optional(),
+  // An empty context removes it.
+  context: z.string().trim().max(LIMITS.teamContext, `A context can be at most ${LIMITS.teamContext} characters.`).optional(),
+});
 export const teamNameSchema = z.object({ name: trimmed(LIMITS.teamName, 'A team name') });
 export const analyzeSchema = z.object({ useGeneralKnowledge: z.boolean(), fresh: z.boolean() });
 export const resumeSchema = z.object({

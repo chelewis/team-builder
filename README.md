@@ -12,7 +12,7 @@ The site uses the OpenAI API. This replaces the Claude API named in the plan.
 - [x] 2. Entities and teams
 - [x] 3. Analysis in the site
 - [x] 4. Resume import (still to be tried with more real resumes)
-- [ ] 5. Sharing: built and tested, **waiting for the owner’s feedback**
+- [x] 5. Sharing
 - [ ] 6. Launch
 
 ## Run the site
@@ -28,6 +28,10 @@ npm run dev
 ```
 
 Then open http://localhost:3000. To analyze teams, put your OpenAI key after `OPENAI_API_KEY=` in `.env` and restart.
+
+### Context
+
+A team can have an optional context, such as "Planning a wedding on a tiny budget". The whole analysis is then about how the team would do there. Leave it empty to find out what the team is best at in general.
 
 ### Resume import
 
@@ -62,7 +66,7 @@ cp .env.example .env   # then add your API key
 npm run eval
 ```
 
-This runs 20 teams and writes `eval/results/report.md`. Read it and mark whether each result feels specific and true.
+This runs 23 teams and writes `eval/results/report.md`. Read it and mark whether each result feels specific and true.
 
 ## Tests
 

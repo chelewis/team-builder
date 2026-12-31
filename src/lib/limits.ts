@@ -1,6 +1,7 @@
 export const LIMITS = {
   name: 80,
   teamName: 60,
+  teamContext: 300,
   attributeKey: 60,
   textValue: 400,
   unit: 16,

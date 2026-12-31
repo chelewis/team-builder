@@ -72,6 +72,8 @@ export const teams = pgTable(
     id: id(),
     ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** Optional: the situation the team is analyzed in. */
+    context: text('context'),
     createdAt: createdAt(),
     updatedAt: time('updated_at').notNull().defaultNow(),
     deletedAt: time('deleted_at'),
